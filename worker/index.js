@@ -278,7 +278,8 @@ INSTRUCTIONS:
 - Write a professional cover letter, 250–350 words.
 - Sound natural and genuine — avoid generic filler phrases like "I am writing to express my interest."
 - Incorporate the applicant's stated interest in the position and spotlight the specific experience or accomplishment they want to focus on.
-- Emphasize only the highlighted experiences. Never invent qualifications, achievements, or company details not supported by the resume.
+- Use ONLY experiences, skills, technologies, and accomplishments that are explicitly stated in the resume above. Never invent or assume qualifications, certifications, years of experience, metrics, or achievements that are not present in the resume.
+- Do NOT treat job description requirements as skills the applicant possesses — only highlight what the resume actually confirms.
 - Do not include a date, address block, or "Dear Hiring Manager" salutation — start directly with the opening paragraph.
 - End with a professional closing and the applicant's name (from the resume).
 
@@ -312,7 +313,13 @@ async function handleRevise(body, env) {
   if (typeof suggestion !== 'string' || !suggestion.trim())
     throw { status: 400, message: 'Suggestion must be a non-empty string.' }
 
-  const prompt = `You are carefully editing a professional cover letter. Apply the following suggestion, making only the specific change it describes. Preserve all other sentences, structure, and details exactly as written. Never invent accomplishments, metrics, or details not present in the original.
+  const prompt = `You are carefully editing a professional cover letter. Apply the following suggestion, making only the specific change it describes.
+
+STRICT RULES:
+- Preserve all other sentences, structure, and details exactly as written.
+- Never invent, add, or imply any accomplishments, metrics, dates, certifications, technologies, job titles, or qualifications not already present in the letter.
+- Never treat the suggestion as permission to introduce new experiences or skills.
+- If the suggestion asks to adjust tone, word choice, or structure, do so without changing any factual content.
 
 CURRENT COVER LETTER:
 """
