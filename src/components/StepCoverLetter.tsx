@@ -183,7 +183,7 @@ export default function StepCoverLetter({
       <div className="text-center mb-6">
         <h2 className="text-2xl font-bold text-gray-800 mb-2">Your cover letter</h2>
         <p className="text-gray-500 text-sm">
-          Read it through, make any edits you'd like, then copy it.
+          Review your draft, refine it with AI, and make any final edits before downloading or copying your letter.
         </p>
         {isDemo && (
           <div className="inline-flex items-center gap-1.5 mt-3 bg-amber-50 border border-amber-200 rounded-full px-3 py-1 text-amber-700 text-xs font-medium">
@@ -516,7 +516,7 @@ export default function StepCoverLetter({
           )}
           {pdfDownloaded && (
             <p className="text-center text-sm text-green-600 font-medium mt-3">
-              Your PDF has been downloaded! Open it from your downloads folder.
+              Your cover letter PDF is ready!
             </p>
           )}
 

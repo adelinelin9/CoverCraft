@@ -69,12 +69,17 @@ export async function downloadCoverLetterPDF(
 /**
  * Derives a meaningful filename from the job description.
  *
- * Most job descriptions follow the convention:
- *   Line 0: Job title   ("Software Engineer — New Grad")
+ * Standard job description format:
+ *   Line 0: Job title   ("Software Engineer — New Grad")  ← always skipped
  *   Line 1: Company + location ("Acme Technologies, Salt Lake City, UT")
  *
- * We extract the company name from line 1 (before the first comma).
- * Falls back to a generic name when the structure doesn't match.
+ * We skip line 0 (always the job title) and scan lines 1–4 for a line that
+ * looks like a company name: starts with a capital letter, is short (3–40
+ * chars), and doesn't contain job-title or prose keywords.
+ *
+ * We only return a filename when we can identify the company with confidence.
+ * When uncertain, we fall back to "CoverCraft-Cover-Letter.pdf" so the user
+ * always gets a sensible default rather than a garbled name.
  *
  * Exported for testing purposes.
  */
@@ -85,15 +90,36 @@ export function buildFilename(jobDescription: string): string {
     .map((l) => l.trim())
     .filter(Boolean)
 
-  if (lines.length >= 2) {
-    const companyPart = lines[1].split(',')[0].trim()
-    if (companyPart.length >= 3 && companyPart.length <= 60) {
-      const slug = companyPart
-        .replace(/[^\w\s-]/g, '')
-        .trim()
-        .replace(/\s+/g, '-')
-      if (slug.length >= 3) return `CoverLetter-${slug}.pdf`
-    }
+  // Line 0 is always the job title — skip it.
+  // We also require at least two non-blank lines to have a company candidate.
+  const candidates = lines.slice(1, 5)
+
+  for (const line of candidates) {
+    // Strip trailing location info after the first comma:
+    //   "Acme Technologies, Salt Lake City, UT" → "Acme Technologies"
+    const candidate = line.split(',')[0].trim()
+
+    // Must start with a capital letter (proper noun)
+    if (!/^[A-Z]/.test(candidate)) continue
+
+    // Length guard: too short → abbreviation; too long → prose sentence
+    if (candidate.length < 3 || candidate.length > 40) continue
+
+    // Skip lines that contain job-title keywords
+    if (/\b(engineer|developer|analyst|designer|manager|intern|director|coordinator|specialist|consultant|researcher|programmer|architect|administrator|scientist|lead|senior|junior|staff|principal|position|role|opening|opportunity)\b/i.test(candidate)) continue
+
+    // Skip lines that look like prose / disclaimers
+    if (/\b(please|consider|before|submitting|applying|note|read|see|click|visit|follow|submit|required|must|will|should|our|your|this|that|these|those|we|they|you|is|are|was|were|be|been|have|has|had)\b/i.test(candidate)) continue
+
+    // Skip lines with a mid-word period (abbreviation-heavy prose, e.g. "req. 3 yrs exp.")
+    if (/\.(?!\s*$)/.test(candidate)) continue
+
+    const slug = candidate
+      .replace(/[^\w\s-]/g, '')
+      .trim()
+      .replace(/\s+/g, '-')
+
+    if (slug.length >= 3) return `CoverLetter-${slug}.pdf`
   }
 
   return 'CoverCraft-Cover-Letter.pdf'

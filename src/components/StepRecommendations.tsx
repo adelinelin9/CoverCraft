@@ -21,13 +21,8 @@ export default function StepRecommendations({
   const selectedCount = selectedIds.size
   const totalCount = recommendations.length
 
-  // Show the "top 3" hint only while the default selection is still intact.
-  // Once the user changes anything the hint disappears so it can't mislead.
-  const defaultTopIds = recommendations.slice(0, Math.min(3, recommendations.length))
-  const isDefaultSelection =
-    recommendations.length >= 3 &&
-    selectedCount === defaultTopIds.length &&
-    defaultTopIds.every((r) => selectedIds.has(r.id))
+  // Number of experiences preselected on arrival (top N, capped at 3).
+  const preselectedCount = Math.min(3, recommendations.length)
 
   return (
     <div className="max-w-2xl mx-auto w-full px-4 pb-12">
@@ -37,11 +32,9 @@ export default function StepRecommendations({
           We've identified experiences from your resume that align with this opportunity. Choose the
           ones you'd like to highlight in your cover letter.
         </p>
-        {isDefaultSelection && (
-          <p className="text-xs text-purple-600 mt-1.5">
-            Your top 3 matches are selected to get you started.
-          </p>
-        )}
+        <p className="text-xs text-purple-600 mt-1.5">
+          We've preselected your top {preselectedCount} matches to get you started.
+        </p>
         <div className="flex items-center justify-center gap-3 mt-3 flex-wrap">
           {/* Selection count badge */}
           <div
