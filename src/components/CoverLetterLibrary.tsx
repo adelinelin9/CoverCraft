@@ -42,6 +42,13 @@ export default function CoverLetterLibrary({ onBack, onGetStarted }: Props) {
     setSelectedId(null)
   }
 
+  async function handleUpdate(id: string, meta: { company: string; jobTitle: string }) {
+    await coverLetterDatabase.updateMeta(id, meta)
+    setLetters((current) =>
+      current.map((letter) => (letter.id === id ? { ...letter, ...meta } : letter)),
+    )
+  }
+
   return (
     <div className="min-h-screen bg-[#FAF9F7]">
       <header className="border-b border-purple-100 bg-white">
@@ -61,7 +68,7 @@ export default function CoverLetterLibrary({ onBack, onGetStarted }: Props) {
 
       <main className="max-w-3xl mx-auto px-4 py-8 sm:py-12">
         {selectedLetter ? (
-          <SavedLetterDetail letter={selectedLetter} onBack={() => setSelectedId(null)} onDelete={handleDelete} />
+          <SavedLetterDetail letter={selectedLetter} onBack={() => setSelectedId(null)} onDelete={handleDelete} onUpdate={handleUpdate} />
         ) : (
           <>
             <button type="button" onClick={onBack} className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 mb-6">
@@ -117,7 +124,10 @@ export default function CoverLetterLibrary({ onBack, onGetStarted }: Props) {
                           onClick={() => setSelectedId(letter.id)}
                           className="w-full text-left bg-white hover:bg-purple-50/40 border border-purple-100 hover:border-purple-300 rounded-2xl p-5 shadow-sm transition-colors"
                         >
-                          <h2 className="font-semibold text-gray-800 mb-2">{letter.title}</h2>
+                          <h2 className="font-semibold text-gray-800 mb-0.5">{letter.jobTitle || letter.title}</h2>
+                          {letter.company && (
+                            <p className="text-sm text-gray-500 mb-1.5">{letter.company}</p>
+                          )}
                           <p className="flex items-center gap-1.5 text-xs text-gray-500 mb-3">
                             <CalendarDays className="w-3.5 h-3.5 text-purple-400" aria-hidden="true" />
                             Created: <time dateTime={letter.createdAt}>{formatCoverLetterDate(letter.createdAt)}</time>

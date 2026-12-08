@@ -11,7 +11,7 @@ import CoverLetterLibrary from './components/CoverLetterLibrary'
 import type { ExperienceRecommendation, GenerateResult, QuestionnaireAnswers, SaveStatus } from './types'
 import { analyzeExperience, generateCoverLetter } from './services/api'
 import { coverLetterDatabase } from './services/coverLetterDatabase'
-import { deriveCoverLetterTitle } from './utils/coverLetterLibrary'
+import { buildLetterTitle, extractNaming } from './utils/coverLetterNaming'
 import { DEMO_SCENARIOS } from './demo'
 
 type NumericStep = 1 | 2 | 3 | 4
@@ -142,17 +142,37 @@ export default function App() {
 
   const selectedExperiences = recommendations.filter((r) => selectedIds.has(r.id))
 
-  async function completeGeneration(result: GenerateResult) {
+  async function completeGeneration(result: GenerateResult, existingLetterId?: string | null) {
+    // Demo letters are not persisted to the library
+    if (isDemo) {
+      setCoverLetter(result.coverLetter)
+      setSuggestions(result.suggestions)
+      setLetterIsStale(false)
+      setAiVersion(result.coverLetter)
+      setDraftVersion(1)
+      setAppliedSuggestions(new Set())
+      return
+    }
+
     resetSavedLetterState()
     setSaveStatus('saving')
 
     try {
-      const saved = await coverLetterDatabase.save({
-        title: deriveCoverLetterTitle(jobDescription),
-        coverLetter: result.coverLetter,
-        jobDescription,
-      })
-      setActiveLetterId(saved.id)
+      if (existingLetterId) {
+        // Regenerate: update the existing record instead of creating a duplicate
+        await coverLetterDatabase.updateContent(existingLetterId, result.coverLetter)
+        setActiveLetterId(existingLetterId)
+      } else {
+        const naming = extractNaming(jobDescription)
+        const saved = await coverLetterDatabase.save({
+          title: buildLetterTitle(naming),
+          jobTitle: naming.jobTitle,
+          company: naming.company,
+          coverLetter: result.coverLetter,
+          jobDescription,
+        })
+        setActiveLetterId(saved.id)
+      }
       setSaveStatus('saved')
     } catch {
       setSaveStatus('error')
@@ -202,6 +222,7 @@ export default function App() {
   }
 
   async function handleRegenerate(): Promise<string> {
+    const prevLetterId = activeLetterId
     const scenario = DEMO_SCENARIOS.find((s) => s.id === demoScenarioId) ?? DEMO_SCENARIOS[0]
     const result: GenerateResult = isDemo
       ? { coverLetter: scenario.coverLetter, suggestions: scenario.suggestions }
@@ -212,7 +233,7 @@ export default function App() {
           questionnaire,
         })
 
-    await completeGeneration(result)
+    await completeGeneration(result, prevLetterId)
     return result.coverLetter
   }
 

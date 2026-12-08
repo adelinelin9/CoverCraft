@@ -1,13 +1,9 @@
 import type { SavedCoverLetter } from '../types'
+import { buildLetterTitle, extractNaming } from './coverLetterNaming.ts'
 
 export function deriveCoverLetterTitle(jobDescription: string): string {
-  const firstLine = jobDescription
-    .split('\n')
-    .map((line) => line.trim())
-    .find(Boolean)
-
-  if (!firstLine) return 'Untitled cover letter'
-  return firstLine.length > 100 ? `${firstLine.slice(0, 97).trimEnd()}…` : firstLine
+  const title = buildLetterTitle(extractNaming(jobDescription))
+  return title.length > 100 ? `${title.slice(0, 97).trimEnd()}…` : title
 }
 
 export function formatCoverLetterDate(timestamp: string): string {
@@ -30,6 +26,8 @@ export function searchCoverLetters(
   return letters.filter((letter) => {
     const searchableText = [
       letter.title,
+      letter.jobTitle,
+      letter.company,
       letter.coverLetter,
       letter.jobDescription,
       formatCoverLetterDate(letter.createdAt),

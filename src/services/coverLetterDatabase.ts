@@ -11,6 +11,15 @@ function createId(): string {
   return `letter-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
+/** Fills in fields added after v1 so old IndexedDB records stay readable. */
+function normalizeRecord(record: SavedCoverLetter): SavedCoverLetter {
+  return {
+    ...record,
+    jobTitle: record.jobTitle ?? '',
+    company: record.company ?? '',
+  }
+}
+
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result)
@@ -89,7 +98,7 @@ export class CoverLetterDatabase {
       transaction.objectStore(STORE_NAME).get(id) as IDBRequest<SavedCoverLetter | undefined>,
     )
     const [record] = await Promise.all([result, completed])
-    return record ?? null
+    return record ? normalizeRecord(record) : null
   }
 
   async getAll(): Promise<SavedCoverLetter[]> {
@@ -100,7 +109,9 @@ export class CoverLetterDatabase {
       transaction.objectStore(STORE_NAME).getAll() as IDBRequest<SavedCoverLetter[]>,
     )
     const [records] = await Promise.all([result, completed])
-    return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
+    return records
+      .map(normalizeRecord)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
   }
 
   async updateContent(id: string, coverLetter: string): Promise<void> {
@@ -116,6 +127,25 @@ export class CoverLetterDatabase {
       if (!current) return
       found = true
       store.put({ ...current, coverLetter, updatedAt: new Date().toISOString() })
+    }
+
+    await completed
+    if (!found) throw new Error('The saved cover letter no longer exists.')
+  }
+
+  async updateMeta(id: string, meta: { company: string; jobTitle: string }): Promise<void> {
+    const database = await this.database()
+    const transaction = database.transaction(STORE_NAME, 'readwrite')
+    const completed = transactionCompleted(transaction)
+    const store = transaction.objectStore(STORE_NAME)
+    const request = store.get(id)
+    let found = false
+
+    request.onsuccess = () => {
+      const current = request.result as SavedCoverLetter | undefined
+      if (!current) return
+      found = true
+      store.put({ ...current, ...meta })
     }
 
     await completed

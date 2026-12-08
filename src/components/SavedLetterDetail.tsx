@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ArrowLeft, CalendarDays, CheckCheck, Copy, FileDown, Loader2, Trash2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { ArrowLeft, CalendarDays, Check, CheckCheck, Copy, FileDown, Loader2, Pencil, Trash2, X } from 'lucide-react'
 import type { SavedCoverLetter } from '../types'
 import { formatCoverLetterDate } from '../utils/coverLetterLibrary'
 import { downloadCoverLetterPDF } from '../utils/downloadPdf'
@@ -9,13 +9,49 @@ interface Props {
   letter: SavedCoverLetter
   onBack: () => void
   onDelete: (id: string) => Promise<void>
+  onUpdate: (id: string, meta: { company: string; jobTitle: string }) => Promise<void>
 }
 
-export default function SavedLetterDetail({ letter, onBack, onDelete }: Props) {
+export default function SavedLetterDetail({ letter, onBack, onDelete, onUpdate }: Props) {
   const [copied, setCopied] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // Inline editing
+  const [editingField, setEditingField] = useState<'jobTitle' | 'company' | null>(null)
+  const [editValue, setEditValue] = useState('')
+  const [saving, setSaving] = useState(false)
+  const editInputRef = useRef<HTMLInputElement>(null)
+
+  function startEdit(field: 'jobTitle' | 'company', current: string) {
+    setEditingField(field)
+    setEditValue(current)
+    setTimeout(() => editInputRef.current?.focus(), 0)
+  }
+
+  function cancelEdit() {
+    setEditingField(null)
+    setEditValue('')
+  }
+
+  async function saveEdit() {
+    if (!editingField) return
+    setSaving(true)
+    try {
+      const meta = {
+        jobTitle: editingField === 'jobTitle' ? editValue.trim() : letter.jobTitle,
+        company: editingField === 'company' ? editValue.trim() : letter.company,
+      }
+      await onUpdate(letter.id, meta)
+      setEditingField(null)
+      setEditValue('')
+    } catch {
+      setError('Could not save the change. Please try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   async function handleCopy() {
     try {
@@ -29,7 +65,11 @@ export default function SavedLetterDetail({ letter, onBack, onDelete }: Props) {
 
   async function handleDownload() {
     try {
-      await downloadCoverLetterPDF(letter.coverLetter, letter.jobDescription)
+      await downloadCoverLetterPDF(letter.coverLetter, {
+        jobDescription: letter.jobDescription,
+        company: letter.company || undefined,
+        jobTitle: letter.jobTitle || undefined,
+      })
     } catch {
       setError('Could not generate the PDF. Try copying the letter instead.')
     }
@@ -46,6 +86,8 @@ export default function SavedLetterDetail({ letter, onBack, onDelete }: Props) {
     }
   }
 
+  const displayJobTitle = letter.jobTitle || letter.title
+
   return (
     <div>
       <button
@@ -58,7 +100,95 @@ export default function SavedLetterDetail({ letter, onBack, onDelete }: Props) {
       </button>
 
       <div className="mb-5">
-        <h2 className="text-2xl sm:text-3xl font-bold text-gray-800 mb-3">{letter.title}</h2>
+        {/* Job title with inline edit */}
+        {editingField === 'jobTitle' ? (
+          <div className="flex items-center gap-2 mb-1">
+            <input
+              ref={editInputRef}
+              value={editValue}
+              onChange={(e) => setEditValue(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') void saveEdit(); if (e.key === 'Escape') cancelEdit() }}
+              className="text-2xl sm:text-3xl font-bold text-gray-800 bg-purple-50 border border-purple-300 rounded-lg px-2 py-0.5 w-full focus:outline-none focus:ring-2 focus:ring-purple-200"
+              aria-label="Edit job title"
+            />
+            <button
+              type="button"
+              onClick={() => void saveEdit()}
+              disabled={saving}
+              className="shrink-0 p-1.5 rounded-lg bg-purple-500 hover:bg-purple-600 text-white disabled:opacity-50"
+              aria-label="Save job title"
+            >
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={cancelEdit}
+              className="shrink-0 p-1.5 rounded-lg bg-white hover:bg-gray-50 text-gray-500 border border-gray-200"
+              aria-label="Cancel edit"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 group mb-1">
+            <h2 className="text-2xl sm:text-3xl font-bold text-gray-800">{displayJobTitle}</h2>
+            <button
+              type="button"
+              onClick={() => startEdit('jobTitle', displayJobTitle)}
+              className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-gray-400 hover:text-purple-600 hover:bg-purple-50 transition-all"
+              aria-label="Edit job title"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Company with inline edit */}
+        {editingField === 'company' ? (
+          <div className="flex items-center gap-2 mb-2">
+            <input
+              ref={editingField === 'company' ? editInputRef : undefined}
+              value={editValue}
+              onChange={(e) => setEditValue(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') void saveEdit(); if (e.key === 'Escape') cancelEdit() }}
+              placeholder="Company name"
+              className="text-sm text-gray-500 bg-purple-50 border border-purple-300 rounded-lg px-2 py-0.5 w-full max-w-xs focus:outline-none focus:ring-2 focus:ring-purple-200"
+              aria-label="Edit company name"
+            />
+            <button
+              type="button"
+              onClick={() => void saveEdit()}
+              disabled={saving}
+              className="shrink-0 p-1 rounded-lg bg-purple-500 hover:bg-purple-600 text-white disabled:opacity-50"
+              aria-label="Save company name"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={cancelEdit}
+              className="shrink-0 p-1 rounded-lg bg-white hover:bg-gray-50 text-gray-500 border border-gray-200"
+              aria-label="Cancel edit"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 group mb-2">
+            <span className="text-sm text-gray-500">
+              {letter.company || <span className="italic text-gray-400">Add company name</span>}
+            </span>
+            <button
+              type="button"
+              onClick={() => startEdit('company', letter.company)}
+              className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-gray-400 hover:text-purple-600 hover:bg-purple-50 transition-all"
+              aria-label="Edit company name"
+            >
+              <Pencil className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-col gap-1 text-sm text-gray-500">
           <p className="flex items-center gap-2">
             <CalendarDays className="w-4 h-4 text-purple-400" aria-hidden="true" />

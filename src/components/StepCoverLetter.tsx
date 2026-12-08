@@ -116,7 +116,7 @@ export default function StepCoverLetter({
 
   async function handleDownloadPDF() {
     try {
-      await downloadCoverLetterPDF(coverLetter, jobDescription)
+      await downloadCoverLetterPDF(coverLetter, { jobDescription })
       setPdfDownloaded(true)
       setCopied(false)
       setTimeout(() => setPdfDownloaded(false), 5000)

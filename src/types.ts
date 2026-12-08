@@ -20,6 +20,8 @@ export interface GenerateResult {
 export interface SavedCoverLetter {
   id: string
   title: string
+  jobTitle: string
+  company: string
   coverLetter: string
   jobDescription: string
   createdAt: string
@@ -28,6 +30,8 @@ export interface SavedCoverLetter {
 
 export interface NewSavedCoverLetter {
   title: string
+  jobTitle: string
+  company: string
   coverLetter: string
   jobDescription: string
 }

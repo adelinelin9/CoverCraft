@@ -8,7 +8,7 @@
     "dev:worker": "cd worker && wrangler dev",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test worker/index.test.js && node --experimental-strip-types --test test/demo.test.js test/downloadPdf.test.js test/refinementSuggestions.test.js test/coverLetterDatabase.test.js test/coverLetterLibrary.test.js",
+    "test": "node --test worker/index.test.js && node --experimental-strip-types --test test/demo.test.js test/downloadPdf.test.js test/refinementSuggestions.test.js test/coverLetterDatabase.test.js test/coverLetterLibrary.test.js test/coverLetterNaming.test.js",
     "preview": "vite preview",
     "deploy:worker": "cd worker && wrangler deploy",
     "secret:worker": "cd worker && wrangler secret put OPENAI_API_KEY"
