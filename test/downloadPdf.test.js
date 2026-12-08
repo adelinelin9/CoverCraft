@@ -48,8 +48,8 @@ test('regression: job title on line 0 is included in the filename alongside comp
 
 // ─── Fallback cases ───────────────────────────────────────────────────────────
 
-test('falls back to generic name when job description is empty', () => {
-  assert.equal(buildFilename(''), 'CoverCraft-Cover-Letter.pdf')
+test('falls back to CoverLetter.pdf when job description is empty', () => {
+  assert.equal(buildFilename(''), 'CoverLetter.pdf')
 })
 
 test('falls back to job-title-only name when there is only one line', () => {
@@ -72,4 +72,25 @@ test('falls back to job-title-only when all candidate lines contain job-title ke
 test('strips special characters and includes both company and job title slugs', () => {
   const jd = 'Job Title\nAcme Corp, Salt Lake City'
   assert.equal(buildFilename(jd), 'CoverLetter-Acme-Corp-Job-Title.pdf')
+})
+
+// ─── Regression — paragraph must never become filename ───────────────────────
+
+test('regression: does not use marketing paragraph after "About the job" as filename', () => {
+  const jd = [
+    'About the job',
+    'We are a fast-growing startup passionate about transforming the world of software development with cutting-edge technology.',
+    'Software Engineer',
+    'Acme Corp, New York',
+  ].join('\n')
+  assert.equal(buildFilename(jd), 'CoverLetter-Acme-Corp-Software-Engineer.pdf')
+})
+
+test('regression: falls back to CoverLetter.pdf when only prose paragraphs are present', () => {
+  const jd = [
+    'About the job',
+    'We are looking for someone passionate about making a difference in the world.',
+    'Our team is growing and we want you to join us.',
+  ].join('\n')
+  assert.equal(buildFilename(jd), 'CoverLetter.pdf')
 })

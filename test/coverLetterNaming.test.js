@@ -39,6 +39,25 @@ test('skips "Job description" at start and extracts title and company from subse
   assert.deepEqual(result, { jobTitle: 'Marketing Intern', company: 'Brightfield Goods' })
 })
 
+test('regression: skips long marketing paragraph after "About the job" to find actual job title', () => {
+  const jd = [
+    'About the job',
+    'We are a fast-growing startup passionate about transforming the world of software development with cutting-edge technology and an incredible team.',
+    'Software Engineer',
+    'Acme Technologies, San Francisco, CA',
+  ].join('\n')
+  assert.deepEqual(extractNaming(jd), { jobTitle: 'Software Engineer', company: 'Acme Technologies' })
+})
+
+test('returns empty strings when no valid job title can be found', () => {
+  const jd = [
+    'About the job',
+    'We are looking for someone who is passionate about making a difference in the world.',
+    'Our team is growing and we want you to join us on this journey.',
+  ].join('\n')
+  assert.deepEqual(extractNaming(jd), { company: '', jobTitle: '' })
+})
+
 test('returns empty strings for empty job description', () => {
   assert.deepEqual(extractNaming(''), { company: '', jobTitle: '' })
 })
@@ -70,8 +89,8 @@ test('buildLetterFilename: job title only', () => {
   )
 })
 
-test('buildLetterFilename: neither present falls back to generic', () => {
-  assert.equal(buildLetterFilename({ company: '', jobTitle: '' }), 'CoverCraft-Cover-Letter.pdf')
+test('buildLetterFilename: neither present falls back to CoverLetter.pdf', () => {
+  assert.equal(buildLetterFilename({ company: '', jobTitle: '' }), 'CoverLetter.pdf')
 })
 
 test('buildLetterFilename: collapses multiple hyphens in slug', () => {

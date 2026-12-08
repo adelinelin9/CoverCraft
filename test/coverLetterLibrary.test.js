@@ -32,7 +32,8 @@ const letters = [
 test('derives a concise title combining job title and company', () => {
   assert.equal(deriveCoverLetterTitle('\n Software Engineer \nAcme Corp'), 'Software Engineer at Acme Corp')
   assert.equal(deriveCoverLetterTitle(''), 'Untitled cover letter')
-  assert.equal(deriveCoverLetterTitle('A'.repeat(110)).length, 98)
+  // A string longer than 60 chars is not a valid job title — falls back to 'Untitled cover letter'
+  assert.equal(deriveCoverLetterTitle('A'.repeat(110)), 'Untitled cover letter')
 })
 
 test('searches title, company, full letter text, and multiple terms case-insensitively', () => {

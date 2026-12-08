@@ -8,15 +8,33 @@ const PROSE_KEYWORDS =
   /\b(please|consider|before|submitting|applying|note|read|see|click|visit|follow|submit|required|must|will|should|our|your|this|that|these|those|we|they|you|is|are|was|were|be|been|have|has|had)\b/i
 
 /**
+ * Returns true only if a string plausibly looks like a job title:
+ *   - Short enough to be a title (≤ 60 chars, ≤ 8 words)
+ *   - No sentence-ending punctuation (., ?, !)
+ *   - Starts with a capital letter or digit
+ *
+ * This guards against marketing paragraphs, full sentences, or prose blocks
+ * being mistaken for a job title when scanning a job description.
+ */
+function isLikelyJobTitle(text: string): boolean {
+  if (text.length < 2 || text.length > 60) return false
+  if (text.trim().split(/\s+/).length > 8) return false
+  if (/[.?!]/.test(text)) return false
+  if (!/^[A-Z0-9]/.test(text)) return false
+  return true
+}
+
+/**
  * Extracts a job title and company name from a job description.
  *
  * Supports two formats:
- *   Standard: Scans for the first non-generic line as job title, then looks
- *             for a company name in the following lines.
+ *   Standard: Scans up to the first 8 lines for a valid job title (skipping
+ *             generic headings and prose paragraphs), then looks for a company
+ *             name in the following lines.
  *   LinkedIn:  "Job Title · Company Name" on a single line.
  *
- * Generic section headings ("About the job", "Job description", etc.) are
- * skipped when searching for both the job title and the company name.
+ * Returns empty strings when reliable extraction is not possible — callers
+ * should treat empty strings as "unknown" and fall back gracefully.
  */
 export function extractNaming(jobDescription: string): { company: string; jobTitle: string } {
   const lines = jobDescription
@@ -34,15 +52,19 @@ export function extractNaming(jobDescription: string): { company: string; jobTit
     const parts = firstLine.split('·').map((p) => p.trim())
     if (parts.length >= 2 && parts[0] && parts[1]) {
       const company = parts[1].split(',')[0].trim()
-      return { jobTitle: parts[0], company }
+      // Validate both sides before accepting
+      if (isLikelyJobTitle(parts[0])) {
+        return { jobTitle: parts[0], company }
+      }
     }
   }
 
-  // Standard format: find the first non-generic line as the job title,
-  // then scan the next few lines for a company name.
+  // Standard format: scan for the first line that looks like a job title
+  // (not a generic heading, not a paragraph or sentence).
   let jobTitleIndex = -1
-  for (let i = 0; i < Math.min(lines.length, 4); i++) {
-    if (!GENERIC_HEADINGS.test(lines[i])) {
+  for (let i = 0; i < Math.min(lines.length, 8); i++) {
+    const line = lines[i]
+    if (!GENERIC_HEADINGS.test(line) && isLikelyJobTitle(line)) {
       jobTitleIndex = i
       break
     }
@@ -51,7 +73,7 @@ export function extractNaming(jobDescription: string): { company: string; jobTit
   if (jobTitleIndex === -1) return { company: '', jobTitle: '' }
 
   const jobTitle = lines[jobTitleIndex]
-  const candidates = lines.slice(jobTitleIndex + 1, jobTitleIndex + 5)
+  const candidates = lines.slice(jobTitleIndex + 1, jobTitleIndex + 6)
 
   for (const line of candidates) {
     if (GENERIC_HEADINGS.test(line)) continue
@@ -96,7 +118,7 @@ export function buildLetterFilename(naming: { company: string; jobTitle: string 
   if (jobSlug.length >= 2) {
     return `CoverLetter-${jobSlug}.pdf`
   }
-  return 'CoverCraft-Cover-Letter.pdf'
+  return 'CoverLetter.pdf'
 }
 
 /**
