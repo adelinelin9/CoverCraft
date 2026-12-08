@@ -29,6 +29,16 @@ test('skips generic "Job description" heading', () => {
   assert.deepEqual(result, { jobTitle: 'Marketing Intern', company: 'Brightfield Goods' })
 })
 
+test('skips a generic heading at the very start to find the actual job title', () => {
+  const result = extractNaming('About the job\nSoftware Engineer\nAcme Technologies, New York')
+  assert.deepEqual(result, { jobTitle: 'Software Engineer', company: 'Acme Technologies' })
+})
+
+test('skips "Job description" at start and extracts title and company from subsequent lines', () => {
+  const result = extractNaming('Job description\nMarketing Intern\nBrightfield Goods, Chicago')
+  assert.deepEqual(result, { jobTitle: 'Marketing Intern', company: 'Brightfield Goods' })
+})
+
 test('returns empty strings for empty job description', () => {
   assert.deepEqual(extractNaming(''), { company: '', jobTitle: '' })
 })

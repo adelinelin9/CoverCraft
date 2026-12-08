@@ -1,5 +1,5 @@
 const GENERIC_HEADINGS =
-  /^(about\s+(the\s+)?(job|role|company|us|position|this\s+role)|job\s+description|role\s+(summary|overview)|overview|description|position\s+(summary|overview)|responsibilities|requirements|qualifications|what\s+you('ll|will)|who\s+we\s+are|why\s+(join\s+us|work\s+here))/i
+  /^(about\s+(the\s+)?(job|role|company|us|position|this\s+role)|job\s+(description|details|summary|posting)|role\s+(summary|overview|description)|the\s+role|our\s+(company|team|mission|culture)|overview|description|position\s+(summary|overview)|responsibilities|requirements|qualifications|what\s+you('ll|will)|who\s+we\s+are|why\s+(join\s+us|work\s+here)|join\s+(our\s+team|us)|apply\s+(now|today)|full[\s-]time|part[\s-]time|hybrid|remote|on[\s-]site)/i
 
 const JOB_TITLE_KEYWORDS =
   /\b(engineer|developer|analyst|designer|manager|intern|director|coordinator|specialist|consultant|researcher|programmer|architect|administrator|scientist|lead|senior|junior|staff|principal|position|role|opening|opportunity)\b/i
@@ -11,8 +11,12 @@ const PROSE_KEYWORDS =
  * Extracts a job title and company name from a job description.
  *
  * Supports two formats:
- *   Standard: Line 0 = job title, Lines 1–4 scanned for company name
- *   LinkedIn:  "Job Title · Company Name" on a single line
+ *   Standard: Scans for the first non-generic line as job title, then looks
+ *             for a company name in the following lines.
+ *   LinkedIn:  "Job Title · Company Name" on a single line.
+ *
+ * Generic section headings ("About the job", "Job description", etc.) are
+ * skipped when searching for both the job title and the company name.
  */
 export function extractNaming(jobDescription: string): { company: string; jobTitle: string } {
   const lines = jobDescription
@@ -34,9 +38,20 @@ export function extractNaming(jobDescription: string): { company: string; jobTit
     }
   }
 
-  // Standard format: first line = job title, scan lines 1–4 for company
-  const jobTitle = firstLine
-  const candidates = lines.slice(1, 5)
+  // Standard format: find the first non-generic line as the job title,
+  // then scan the next few lines for a company name.
+  let jobTitleIndex = -1
+  for (let i = 0; i < Math.min(lines.length, 4); i++) {
+    if (!GENERIC_HEADINGS.test(lines[i])) {
+      jobTitleIndex = i
+      break
+    }
+  }
+
+  if (jobTitleIndex === -1) return { company: '', jobTitle: '' }
+
+  const jobTitle = lines[jobTitleIndex]
+  const candidates = lines.slice(jobTitleIndex + 1, jobTitleIndex + 5)
 
   for (const line of candidates) {
     if (GENERIC_HEADINGS.test(line)) continue

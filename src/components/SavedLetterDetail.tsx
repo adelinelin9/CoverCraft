@@ -130,12 +130,12 @@ export default function SavedLetterDetail({ letter, onBack, onDelete, onUpdate }
             </button>
           </div>
         ) : (
-          <div className="flex items-center gap-2 group mb-1">
+          <div className="flex items-center gap-2 mb-1">
             <h2 className="text-2xl sm:text-3xl font-bold text-gray-800">{displayJobTitle}</h2>
             <button
               type="button"
               onClick={() => startEdit('jobTitle', displayJobTitle)}
-              className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-gray-400 hover:text-purple-600 hover:bg-purple-50 transition-all"
+              className="p-1 rounded-md text-purple-400 hover:text-purple-600 hover:bg-purple-50 transition-colors"
               aria-label="Edit job title"
             >
               <Pencil className="w-3.5 h-3.5" />
@@ -174,14 +174,14 @@ export default function SavedLetterDetail({ letter, onBack, onDelete, onUpdate }
             </button>
           </div>
         ) : (
-          <div className="flex items-center gap-1.5 group mb-2">
+          <div className="flex items-center gap-1.5 mb-2">
             <span className="text-sm text-gray-500">
               {letter.company || <span className="italic text-gray-400">Add company name</span>}
             </span>
             <button
               type="button"
               onClick={() => startEdit('company', letter.company)}
-              className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-gray-400 hover:text-purple-600 hover:bg-purple-50 transition-all"
+              className="p-0.5 rounded text-purple-400 hover:text-purple-600 hover:bg-purple-50 transition-colors"
               aria-label="Edit company name"
             >
               <Pencil className="w-3 h-3" />
