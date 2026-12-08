@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { FileText } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { FileText, FolderOpen } from 'lucide-react'
 import HomePage from './components/HomePage'
 import ProgressBar from './components/ProgressBar'
 import StepDetails from './components/StepDetails'
@@ -7,12 +7,15 @@ import StepRecommendations from './components/StepRecommendations'
 import StepQuestionnaire from './components/StepQuestionnaire'
 import StepCoverLetter from './components/StepCoverLetter'
 import DemoSelect from './components/DemoSelect'
-import type { ExperienceRecommendation, QuestionnaireAnswers } from './types'
+import CoverLetterLibrary from './components/CoverLetterLibrary'
+import type { ExperienceRecommendation, GenerateResult, QuestionnaireAnswers, SaveStatus } from './types'
 import { analyzeExperience, generateCoverLetter } from './services/api'
+import { coverLetterDatabase } from './services/coverLetterDatabase'
+import { deriveCoverLetterTitle } from './utils/coverLetterLibrary'
 import { DEMO_SCENARIOS } from './demo'
 
 type NumericStep = 1 | 2 | 3 | 4
-type Step = 'home' | 'demo-select' | NumericStep
+type Step = 'home' | 'demo-select' | 'library' | NumericStep
 
 export default function App() {
   const [step, setStep] = useState<Step>('home')
@@ -29,6 +32,10 @@ export default function App() {
     additionalInfo: '',
   })
   const [coverLetter, setCoverLetter] = useState('')
+  const [activeLetterId, setActiveLetterId] = useState<string | null>(null)
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+  const [storageError, setStorageError] = useState<string | null>(null)
+  const saveOperation = useRef(0)
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [isDemo, setIsDemo] = useState(false)
   const [demoScenarioId, setDemoScenarioId] = useState<string | null>(null)
@@ -71,6 +78,13 @@ export default function App() {
     goToStep(2)
   }
 
+  function resetSavedLetterState() {
+    saveOperation.current += 1
+    setActiveLetterId(null)
+    setSaveStatus('idle')
+    setStorageError(null)
+  }
+
   function handleGetStarted() {
     setResume('')
     setJobDescription('')
@@ -78,6 +92,7 @@ export default function App() {
     setSelectedIds(new Set())
     setQuestionnaire({ interest: '', strengths: '', accomplishmentImpact: '', additionalInfo: '' })
     setCoverLetter('')
+    resetSavedLetterState()
     setSuggestions([])
     setIsDemo(false)
     setDemoScenarioId(null)
@@ -98,6 +113,7 @@ export default function App() {
     setSelectedIds(new Set(scenario.recommendations.slice(0, 3).map((r) => r.id)))
     setQuestionnaire(scenario.questionnaire)
     setCoverLetter('')
+    resetSavedLetterState()
     setSuggestions([])
     setIsDemo(true)
     setDemoScenarioId(scenarioId)
@@ -126,57 +142,92 @@ export default function App() {
 
   const selectedExperiences = recommendations.filter((r) => selectedIds.has(r.id))
 
-  async function requestCoverLetter(): Promise<string> {
-    const result = await generateCoverLetter({
-      resume,
-      jobDescription,
-      selectedRecommendations: selectedExperiences,
-      questionnaire,
-    })
+  async function completeGeneration(result: GenerateResult) {
+    resetSavedLetterState()
+    setSaveStatus('saving')
+
+    try {
+      const saved = await coverLetterDatabase.save({
+        title: deriveCoverLetterTitle(jobDescription),
+        coverLetter: result.coverLetter,
+        jobDescription,
+      })
+      setActiveLetterId(saved.id)
+      setSaveStatus('saved')
+    } catch {
+      setSaveStatus('error')
+      setStorageError('Your letter was generated, but this browser could not save it. Copy or download it before leaving this page.')
+    }
+
     setCoverLetter(result.coverLetter)
     setSuggestions(result.suggestions)
     setLetterIsStale(false)
-    return result.coverLetter
+    setAiVersion(result.coverLetter)
+    setDraftVersion(1)
+    setAppliedSuggestions(new Set())
+  }
+
+  function handleCoverLetterChange(value: string) {
+    setCoverLetter(value)
+    if (!activeLetterId) return
+
+    const operation = ++saveOperation.current
+    const letterId = activeLetterId
+    setSaveStatus('saving')
+    setStorageError(null)
+    void coverLetterDatabase.updateContent(letterId, value)
+      .then(() => {
+        if (saveOperation.current === operation) setSaveStatus('saved')
+      })
+      .catch(() => {
+        if (saveOperation.current !== operation) return
+        setSaveStatus('error')
+        setStorageError('Your latest changes could not be saved. Copy or download the letter to avoid losing them.')
+      })
   }
 
   async function handleGenerate() {
-    if (isDemo) {
-      const scenario = DEMO_SCENARIOS.find((s) => s.id === demoScenarioId) ?? DEMO_SCENARIOS[0]
-      setCoverLetter(scenario.coverLetter)
-      setSuggestions(scenario.suggestions)
-      setLetterIsStale(false)
-      setAiVersion(scenario.coverLetter)
-      setDraftVersion(1)
-      setAppliedSuggestions(new Set())
-    } else {
-      const letter = await requestCoverLetter()
-      setAiVersion(letter)
-      setDraftVersion(1)
-      setAppliedSuggestions(new Set())
-    }
+    const scenario = DEMO_SCENARIOS.find((s) => s.id === demoScenarioId) ?? DEMO_SCENARIOS[0]
+    const result: GenerateResult = isDemo
+      ? { coverLetter: scenario.coverLetter, suggestions: scenario.suggestions }
+      : await generateCoverLetter({
+          resume,
+          jobDescription,
+          selectedRecommendations: selectedExperiences,
+          questionnaire,
+        })
+
+    await completeGeneration(result)
     goToStep(4)
   }
 
   async function handleRegenerate(): Promise<string> {
-    if (isDemo) {
-      const scenario = DEMO_SCENARIOS.find((s) => s.id === demoScenarioId) ?? DEMO_SCENARIOS[0]
-      setCoverLetter(scenario.coverLetter)
-      setSuggestions(scenario.suggestions)
-      setLetterIsStale(false)
-      setAiVersion(scenario.coverLetter)
-      setDraftVersion(1)
-      setAppliedSuggestions(new Set())
-      return scenario.coverLetter
-    }
-    const letter = await requestCoverLetter()
-    setAiVersion(letter)
-    setDraftVersion(1)
-    setAppliedSuggestions(new Set())
-    return letter
+    const scenario = DEMO_SCENARIOS.find((s) => s.id === demoScenarioId) ?? DEMO_SCENARIOS[0]
+    const result: GenerateResult = isDemo
+      ? { coverLetter: scenario.coverLetter, suggestions: scenario.suggestions }
+      : await generateCoverLetter({
+          resume,
+          jobDescription,
+          selectedRecommendations: selectedExperiences,
+          questionnaire,
+        })
+
+    await completeGeneration(result)
+    return result.coverLetter
   }
 
   if (step === 'home') {
-    return <HomePage onGetStarted={handleGetStarted} onDemo={() => setStep('demo-select')} />
+    return (
+      <HomePage
+        onGetStarted={handleGetStarted}
+        onDemo={() => setStep('demo-select')}
+        onViewLetters={() => setStep('library')}
+      />
+    )
+  }
+
+  if (step === 'library') {
+    return <CoverLetterLibrary onBack={() => setStep('home')} onGetStarted={handleGetStarted} />
   }
 
   if (step === 'demo-select') {
@@ -195,7 +246,7 @@ export default function App() {
     <div className="min-h-screen bg-[#FAF9F7]">
       {/* Top bar */}
       <header className="border-b border-purple-100 bg-white sticky top-0 z-20">
-        <div className="max-w-2xl mx-auto px-4 py-3 flex items-center gap-2">
+        <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setStep('home')}
@@ -205,6 +256,14 @@ export default function App() {
               <FileText className="w-3.5 h-3.5 text-white" />
             </div>
             <span className="font-semibold text-sm">CoverCraft</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setStep('library')}
+            className="flex items-center gap-1.5 text-xs font-medium text-purple-600 hover:text-purple-800 px-2.5 py-1.5 rounded-lg hover:bg-purple-50 transition-colors"
+          >
+            <FolderOpen className="w-4 h-4" aria-hidden="true" />
+            My letters
           </button>
         </div>
       </header>
@@ -259,7 +318,10 @@ export default function App() {
             appliedSuggestions={appliedSuggestions}
             onAppliedSuggestionsChange={setAppliedSuggestions}
             onRevisionProgressChange={setRevisionInProgress}
-            onChange={setCoverLetter}
+            onChange={handleCoverLetterChange}
+            saveStatus={saveStatus}
+            storageError={storageError}
+            onDismissStorageError={() => setStorageError(null)}
             onRegenerate={handleRegenerate}
             onBack={() => setStep(3)}
             onGetStarted={handleGetStarted}

@@ -17,6 +17,23 @@ export interface GenerateResult {
   suggestions: string[]
 }
 
+export interface SavedCoverLetter {
+  id: string
+  title: string
+  coverLetter: string
+  jobDescription: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface NewSavedCoverLetter {
+  title: string
+  coverLetter: string
+  jobDescription: string
+}
+
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+
 export interface ReviseResult {
   revisedLetter: string
 }

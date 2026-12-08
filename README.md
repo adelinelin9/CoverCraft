@@ -17,6 +17,23 @@ CoverCraft is a guided web application that helps job applicants write personali
 
 ---
 
+## Saved cover letters
+
+CoverCraft automatically saves every generated letter in an IndexedDB database named
+`covercraft-cover-letters`. Regenerating creates a separate history entry, while manual edits and
+accepted refinements update the current entry. Each record has a creation timestamp and a separate
+last-edited timestamp.
+
+Open **My letters** from the home page or the workflow header to search by job title, company, date,
+or letter text. Selecting a letter opens the full text with its labeled dates and copy, PDF download,
+and delete actions.
+
+Letters are stored only in the current browser on the current device. They do not require an account
+and are not sent to the Cloudflare Worker, but they are not synced across browsers or devices.
+Clearing this site's browser data also clears the saved-letter history.
+
+---
+
 ## Running locally
 
 ### Prerequisites
@@ -132,10 +149,15 @@ CoverCraft/
 │   │   ├── StepRecommendations.tsx
 │   │   ├── StepQuestionnaire.tsx
 │   │   ├── StepCoverLetter.tsx
+│   │   ├── CoverLetterLibrary.tsx
+│   │   ├── SavedLetterDetail.tsx
 │   │   ├── LoadingSpinner.tsx
 │   │   └── ErrorBanner.tsx
 │   ├── services/
-│   │   └── api.ts         # Typed calls to the Cloudflare Worker
+│   │   ├── api.ts                   # Typed calls to the Cloudflare Worker
+│   │   └── coverLetterDatabase.ts   # IndexedDB save, lookup, update, and delete
+│   ├── utils/
+│   │   └── coverLetterLibrary.ts    # Search, titles, and date formatting
 │   ├── demo.ts            # Sample data for demo mode
 │   ├── types.ts           # Shared TypeScript interfaces
 │   ├── App.tsx            # Main app with step routing
@@ -160,6 +182,7 @@ CoverCraft/
 | Frontend | React, TypeScript, Vite, Tailwind CSS |
 | Icons    | Lucide React                          |
 | AI       | OpenAI GPT-6 Luna (Responses API)     |
+| Storage  | Browser IndexedDB                    |
 | Backend  | Cloudflare Workers                    |
 | Hosting  | GitHub Pages                          |
 
@@ -168,7 +191,7 @@ CoverCraft/
 ## Validation
 
 ```bash
-npm test                            # Mocked Worker/API contract tests
+npm test                            # Worker, database, search, and utility tests
 npm run lint                        # TypeScript/React lint rules
 npm run build                       # Type-check and production frontend build
 npm run deploy:worker -- --dry-run  # Validate the Worker deployment bundle
@@ -202,5 +225,6 @@ Demo mode is built-in and requires no API key. Click **"Try Demo"** on the homep
   OpenAI and Cloudflare data-handling terms.
 - Resolve the remaining `npm audit` development-tool advisories when a compatible patched release
   is available; do not apply npm's suggested breaking downgrade without testing.
-- Add browser-level integration/accessibility tests and consider saving drafts across reloads.
+- Add browser-level integration/accessibility tests and optional authenticated cloud sync for users
+  who need their saved letters on multiple devices.
 - Replace the study-finding placeholders in `DESIGN_RATIONALE.md` with actual coursework findings.

@@ -1,11 +1,12 @@
-import { FileText, Sparkles, PenLine, FileCheck, ArrowRight } from 'lucide-react'
+import { FileText, Sparkles, PenLine, FileCheck, ArrowRight, FolderOpen } from 'lucide-react'
 
 interface Props {
   onGetStarted: () => void
   onDemo: () => void
+  onViewLetters: () => void
 }
 
-export default function HomePage({ onGetStarted, onDemo }: Props) {
+export default function HomePage({ onGetStarted, onDemo, onViewLetters }: Props) {
   return (
     <div className="min-h-screen bg-[#FAF9F7] flex flex-col">
       {/* Header */}
@@ -16,6 +17,14 @@ export default function HomePage({ onGetStarted, onDemo }: Props) {
           </div>
           <span className="font-semibold text-gray-800 text-lg">CoverCraft</span>
         </div>
+        <button
+          type="button"
+          onClick={onViewLetters}
+          className="flex items-center gap-2 text-sm font-medium text-purple-600 hover:text-purple-800 px-3 py-2 rounded-lg hover:bg-purple-50 transition-colors"
+        >
+          <FolderOpen className="w-4 h-4" aria-hidden="true" />
+          My letters
+        </button>
       </header>
 
       {/* Hero */}

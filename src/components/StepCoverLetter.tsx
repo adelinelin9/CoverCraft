@@ -8,6 +8,7 @@ import ErrorBanner from './ErrorBanner'
 import RefinePanel from './RefinePanel'
 import { reviseCoverLetter } from '../services/api'
 import { downloadCoverLetterPDF } from '../utils/downloadPdf'
+import type { SaveStatus } from '../types'
 
 type RevisionState = 'idle' | 'loading' | 'preview'
 type RevisionSource = 'suggestion' | 'refinement'
@@ -27,6 +28,9 @@ interface Props {
   appliedSuggestions: Set<number>
   onAppliedSuggestionsChange: (s: Set<number>) => void
   onChange: (value: string) => void
+  saveStatus: SaveStatus
+  storageError: string | null
+  onDismissStorageError: () => void
   /** Used by the stale-letter banner to regenerate from scratch */
   onRegenerate: () => Promise<string>
   onBack: () => void
@@ -51,6 +55,9 @@ export default function StepCoverLetter({
   appliedSuggestions,
   onAppliedSuggestionsChange,
   onChange,
+  saveStatus,
+  storageError,
+  onDismissStorageError,
   onRegenerate,
   onBack,
   onRevisionProgressChange,
@@ -279,6 +286,12 @@ export default function StepCoverLetter({
         </div>
       )}
 
+      {storageError && (
+        <div className="mb-5">
+          <ErrorBanner message={storageError} onDismiss={onDismissStorageError} />
+        </div>
+      )}
+
       {error && (
         <div className="mb-5">
           <ErrorBanner message={error} onDismiss={() => setError(null)} />
@@ -303,9 +316,16 @@ export default function StepCoverLetter({
       {/* Letter editor */}
       <div className="bg-white rounded-2xl border border-purple-100 shadow-sm mb-5 overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b border-purple-50 bg-purple-50/50">
-          <span className="text-xs font-medium text-purple-600 uppercase tracking-wide">
-            Cover Letter · Draft {draftVersion}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-purple-600 uppercase tracking-wide">
+              Cover Letter · Draft {draftVersion}
+            </span>
+            {saveStatus !== 'idle' && (
+              <span className={`text-[10px] ${saveStatus === 'error' ? 'text-red-500' : 'text-gray-400'}`} role="status">
+                {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'Saved' : 'Not saved'}
+              </span>
+            )}
+          </div>
           {revisionState === 'preview' ? (
             <div className="flex gap-1" role="tablist" aria-label="Compare drafts">
               {(['before', 'after'] as const).map((tab) => (
@@ -647,7 +667,9 @@ export default function StepCoverLetter({
               <p className="text-sm text-amber-800 mb-3">
                 {revisionState === 'preview'
                   ? 'You have an unsaved AI revision. Starting over will discard both the revision and your current letter.'
-                  : "Starting a new letter will clear your current work. Make sure you've downloaded or copied it first."}
+                  : saveStatus === 'saved'
+                      ? 'Your current letter is saved in My letters. Starting over will clear this editing session.'
+                      : "Starting a new letter will clear your current work. Make sure you've downloaded or copied it first."}
               </p>
               <div className="flex gap-2 flex-wrap">
                 <button
