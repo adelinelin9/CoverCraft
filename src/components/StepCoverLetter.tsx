@@ -1,11 +1,16 @@
 import { useState, useRef, useEffect } from 'react'
-import { Copy, CheckCheck, Sparkles, RotateCcw, Lightbulb, ChevronDown, ChevronUp, RefreshCw, Pencil, Loader2, Check, X, Info, FileDown, FilePlus } from 'lucide-react'
+import {
+  Copy, CheckCheck, Sparkles, Lightbulb, ChevronDown, ChevronUp,
+  RefreshCw, Pencil, Loader2, Check, X, Info, FileDown, FilePlus, Wand2,
+} from 'lucide-react'
 import LoadingSpinner from './LoadingSpinner'
 import ErrorBanner from './ErrorBanner'
+import RefinePanel from './RefinePanel'
 import { reviseCoverLetter } from '../services/api'
 import { downloadCoverLetterPDF } from '../utils/downloadPdf'
 
 type RevisionState = 'idle' | 'loading' | 'preview'
+type RevisionSource = 'suggestion' | 'refinement'
 
 interface Props {
   coverLetter: string
@@ -22,7 +27,7 @@ interface Props {
   appliedSuggestions: Set<number>
   onAppliedSuggestionsChange: (s: Set<number>) => void
   onChange: (value: string) => void
-  /** Returns the newly generated letter so we can track the "clean" version */
+  /** Used by the stale-letter banner to regenerate from scratch */
   onRegenerate: () => Promise<string>
   onBack: () => void
   /** Called when revision preview is entered or exited so App can guard ProgressBar navigation */
@@ -52,19 +57,21 @@ export default function StepCoverLetter({
 }: Props) {
   const [copied, setCopied] = useState(false)
   const [pdfDownloaded, setPdfDownloaded] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [regenLoading, setRegenLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [infoMessage, setInfoMessage] = useState<string | null>(null)
-  const [confirmRegen, setConfirmRegen] = useState(false)
   const [suggestionsOpen, setSuggestionsOpen] = useState(true)
   const [showNewLetterConfirm, setShowNewLetterConfirm] = useState(false)
+  const [refineOpen, setRefineOpen] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   // Derived: true when the current letter differs from the last AI-generated version
   const isEdited = coverLetter !== aiVersion
 
-  // Revision state
+  // Revision state machine — shared by both AI suggestions and Refine Letter
   const [revisionState, setRevisionState] = useState<RevisionState>('idle')
+  const [revisionSource, setRevisionSource] = useState<RevisionSource | null>(null)
+  const [pendingRefinementLabel, setPendingRefinementLabel] = useState('')
   const [applyingIndex, setApplyingIndex] = useState<number | null>(null)
   const [pendingRevision, setPendingRevision] = useState('')
   const [preRevisionSnapshot, setPreRevisionSnapshot] = useState('')
@@ -112,12 +119,16 @@ export default function StepCoverLetter({
     setShowNewLetterConfirm(true)
   }
 
+  // ── AI Suggestions ──────────────────────────────────────────────────────────
+
   async function handleApplySuggestion(suggestion: string, index: number) {
     setApplyingIndex(index)
+    setRevisionSource('suggestion')
     setRevisionState('loading')
     setPreRevisionSnapshot(coverLetter)
     setError(null)
     setInfoMessage(null)
+    setPendingRefinementLabel('')
 
     try {
       const { revisedLetter } = await reviseCoverLetter({ coverLetter, suggestion })
@@ -127,6 +138,7 @@ export default function StepCoverLetter({
           "This suggestion didn't result in a change to your current draft. You can try another suggestion or make an edit yourself.",
         )
         setRevisionState('idle')
+        setRevisionSource(null)
         setApplyingIndex(null)
         return
       }
@@ -137,53 +149,101 @@ export default function StepCoverLetter({
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not apply the suggestion. Please try again.')
       setRevisionState('idle')
+      setRevisionSource(null)
       setApplyingIndex(null)
     }
   }
 
+  // ── Refine Letter ───────────────────────────────────────────────────────────
+
+  async function handleRefine(suggestion: string, label: string) {
+    setRefineOpen(false)
+    setRevisionSource('refinement')
+    setRevisionState('loading')
+    setPendingRefinementLabel(label)
+    setPreRevisionSnapshot(coverLetter)
+    setError(null)
+    setInfoMessage(null)
+    setApplyingIndex(null)
+
+    try {
+      const { revisedLetter } = await reviseCoverLetter({ coverLetter, suggestion })
+
+      if (revisedLetter.trim() === coverLetter.trim()) {
+        setInfoMessage(
+          "This refinement didn't result in a change to your current draft. Try a different direction or make an edit yourself.",
+        )
+        setRevisionState('idle')
+        setRevisionSource(null)
+        setPendingRefinementLabel('')
+        return
+      }
+
+      setPendingRevision(revisedLetter)
+      setPreviewTab('after')
+      setRevisionState('preview')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not refine the letter. Please try again.')
+      setRevisionState('idle')
+      setRevisionSource(null)
+      setPendingRefinementLabel('')
+    }
+  }
+
+  // ── Accept / Undo ───────────────────────────────────────────────────────────
+
   function handleAcceptRevision() {
     onChange(pendingRevision)
-    // Keep aiVersion as the original AI letter — the revised letter counts as an edit
-    // so the existing Edited badge and Regenerate confirmation remain consistent
-    onAppliedSuggestionsChange(new Set(appliedSuggestions).add(applyingIndex!))
+    // Only mark a suggestion as applied when the source was actually a suggestion button
+    if (revisionSource === 'suggestion' && applyingIndex !== null) {
+      onAppliedSuggestionsChange(new Set(appliedSuggestions).add(applyingIndex))
+    }
     onDraftVersionChange(draftVersion + 1)
     setRevisionState('idle')
+    setRevisionSource(null)
     setApplyingIndex(null)
     setPendingRevision('')
     setPreRevisionSnapshot('')
+    setPendingRefinementLabel('')
   }
 
   function handleUndoRevision() {
     // App state (coverLetter) was never changed during preview — just clear local state
     setRevisionState('idle')
+    setRevisionSource(null)
     setApplyingIndex(null)
     setPendingRevision('')
     setPreRevisionSnapshot('')
+    setPendingRefinementLabel('')
   }
 
-  async function handleRegenerate() {
-    if (isEdited && !confirmRegen) {
-      setConfirmRegen(true)
+  // ── Regenerate from scratch (stale-letter fallback only) ────────────────────
+
+  async function handleRegenerateFromScratch() {
+    if (revisionState === 'preview') {
+      setConfirmNav(true)
       return
     }
-    setConfirmRegen(false)
-    setLoading(true)
+    setRegenLoading(true)
     setError(null)
     try {
       await onRegenerate()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.')
     } finally {
-      setLoading(false)
+      setRegenLoading(false)
     }
   }
+
+  const revisionInFlight = revisionState === 'loading'
 
   return (
     <div className="max-w-2xl mx-auto w-full px-4 pb-12">
       <div className="text-center mb-6">
         <h2 className="text-2xl font-bold text-gray-800 mb-2">Your cover letter</h2>
         <p className="text-gray-500 text-sm">
-          Review your draft, refine it with AI, and make any final edits before downloading or copying your letter.
+          Review your draft, refine it with AI, and make any final edits before downloading or
+          copying your letter.
         </p>
         {isDemo && (
           <div className="inline-flex items-center gap-1.5 mt-3 bg-amber-50 border border-amber-200 rounded-full px-3 py-1 text-amber-700 text-xs font-medium">
@@ -193,15 +253,25 @@ export default function StepCoverLetter({
         )}
       </div>
 
-      {/* Stale-letter notice — shown when inputs changed since generation */}
-      {isStale && !loading && (
+      {/* Stale-letter notice */}
+      {isStale && !regenLoading && (
         <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-5">
-          <RefreshCw className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+          <RefreshCw className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" aria-hidden="true" />
           <div className="flex-1 min-w-0">
-            <p className="text-sm text-amber-800">
+            <p className="text-sm text-amber-800 mb-1.5">
               Your selections or answers changed since this letter was generated. Your current
-              letter is preserved — regenerate when you're ready to update it.
+              letter is preserved — use{' '}
+              <span className="font-medium">Refine Letter</span> to improve it, or regenerate to
+              start fresh with your updated selections.
             </p>
+            <button
+              type="button"
+              onClick={handleRegenerateFromScratch}
+              disabled={revisionState !== 'idle'}
+              className="text-xs text-amber-700 font-medium underline underline-offset-2 hover:no-underline disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              Regenerate from scratch →
+            </button>
           </div>
         </div>
       )}
@@ -214,7 +284,7 @@ export default function StepCoverLetter({
 
       {infoMessage && (
         <div className="flex items-start gap-3 bg-purple-50 border border-purple-200 rounded-xl px-4 py-3 mb-5">
-          <Info className="w-4 h-4 text-purple-500 mt-0.5 shrink-0" />
+          <Info className="w-4 h-4 text-purple-500 mt-0.5 shrink-0" aria-hidden="true" />
           <p className="flex-1 text-sm text-purple-800">{infoMessage}</p>
           <button
             type="button"
@@ -227,30 +297,6 @@ export default function StepCoverLetter({
         </div>
       )}
 
-      {confirmRegen && (
-        <div className="mb-5 bg-amber-50 border border-amber-200 rounded-xl p-4">
-          <p className="text-sm text-amber-800 mb-3">
-            You've edited the letter. Regenerating will replace your edits. Continue?
-          </p>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleRegenerate}
-              className="bg-amber-500 hover:bg-amber-600 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
-            >
-              Yes, regenerate
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmRegen(false)}
-              className="bg-white hover:bg-gray-50 text-gray-600 text-sm font-medium px-4 py-2 rounded-lg border border-gray-200 transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Letter editor */}
       <div className="bg-white rounded-2xl border border-purple-100 shadow-sm mb-5 overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b border-purple-50 bg-purple-50/50">
@@ -258,11 +304,13 @@ export default function StepCoverLetter({
             Cover Letter · Draft {draftVersion}
           </span>
           {revisionState === 'preview' ? (
-            <div className="flex gap-1">
+            <div className="flex gap-1" role="tablist" aria-label="Compare drafts">
               {(['before', 'after'] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
+                  role="tab"
+                  aria-selected={previewTab === tab}
                   onClick={() => setPreviewTab(tab)}
                   className={`text-xs font-medium px-2.5 py-1 rounded-md transition-colors capitalize ${
                     previewTab === tab
@@ -282,7 +330,7 @@ export default function StepCoverLetter({
               onClick={() => textareaRef.current?.focus()}
               className="flex items-center gap-1.5 text-xs text-purple-500 hover:text-purple-700 font-medium transition-colors py-1.5 px-2.5 -mr-2 rounded-lg hover:bg-purple-100/60"
             >
-              <Pencil className="w-3.5 h-3.5" />
+              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
               Edit Letter
             </button>
           )}
@@ -298,6 +346,8 @@ export default function StepCoverLetter({
           }
           onChange={(e) => revisionState === 'idle' && onChange(e.target.value)}
           readOnly={revisionState !== 'idle'}
+          aria-label="Cover letter editor"
+          aria-readonly={revisionState !== 'idle'}
           className={`w-full px-5 py-4 text-sm text-gray-700 leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-purple-200 min-h-[16rem] sm:min-h-[28rem] transition-colors ${
             revisionState !== 'idle' ? 'cursor-default bg-gray-50/40' : 'cursor-text'
           }`}
@@ -308,10 +358,13 @@ export default function StepCoverLetter({
       {/* Revision preview banner */}
       {revisionState === 'preview' && (
         <div className="mb-5 bg-purple-50 border border-purple-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-purple-500 shrink-0" />
-            <p className="text-sm text-purple-800 font-medium">
-              Review the revision — toggle Before / After above to compare.
+          <div className="flex items-center gap-2 min-w-0">
+            <Sparkles className="w-4 h-4 text-purple-500 shrink-0" aria-hidden="true" />
+            <p className="text-sm text-purple-800 font-medium truncate">
+              {pendingRefinementLabel
+                ? `Reviewing: ${pendingRefinementLabel}`
+                : 'Review the revision'}
+              {' '}— toggle Before / After above to compare.
             </p>
           </div>
           <div className="flex gap-2 shrink-0">
@@ -320,7 +373,7 @@ export default function StepCoverLetter({
               onClick={handleUndoRevision}
               className="flex items-center gap-1.5 bg-white hover:bg-gray-50 text-gray-600 text-sm font-medium px-3 py-1.5 rounded-lg border border-gray-200 transition-colors"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
               Undo
             </button>
             <button
@@ -328,90 +381,111 @@ export default function StepCoverLetter({
               onClick={handleAcceptRevision}
               className="flex items-center gap-1.5 bg-purple-500 hover:bg-purple-600 text-white text-sm font-medium px-3 py-1.5 rounded-lg transition-colors"
             >
-              <Check className="w-3.5 h-3.5" />
+              <Check className="w-3.5 h-3.5" aria-hidden="true" />
               Save Draft
             </button>
           </div>
         </div>
       )}
 
-      {/* AI Suggestions — collapsible so they don't compete with the letter */}
+      {/* Refinement in-progress indicator */}
+      {revisionInFlight && revisionSource === 'refinement' && (
+        <div className="flex items-center gap-2 bg-purple-50 border border-purple-200 rounded-xl px-4 py-3 mb-5">
+          <Loader2 className="w-4 h-4 text-purple-500 animate-spin shrink-0" aria-hidden="true" />
+          <p className="text-sm text-purple-700">
+            Refining your letter
+            {pendingRefinementLabel ? ` — ${pendingRefinementLabel}` : ''}…
+          </p>
+        </div>
+      )}
+
+      {/* AI Suggestions — collapsible */}
       {suggestions.length > 0 && (
         <div className="bg-purple-50 border border-purple-100 rounded-2xl mb-5 overflow-hidden">
           <button
             type="button"
             onClick={() => setSuggestionsOpen((o) => !o)}
+            aria-expanded={suggestionsOpen}
             className="w-full flex items-center justify-between px-5 py-3 hover:bg-purple-100/50 transition-colors"
           >
             <div className="flex items-center gap-2">
-              <Lightbulb className="w-4 h-4 text-purple-500" />
+              <Lightbulb className="w-4 h-4 text-purple-500" aria-hidden="true" />
               <span className="text-sm font-semibold text-purple-700">
                 AI Suggestions ({suggestions.length})
               </span>
             </div>
             {suggestionsOpen ? (
-              <ChevronUp className="w-4 h-4 text-purple-400" />
+              <ChevronUp className="w-4 h-4 text-purple-400" aria-hidden="true" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-purple-400" />
+              <ChevronDown className="w-4 h-4 text-purple-400" aria-hidden="true" />
             )}
           </button>
           {suggestionsOpen && (
-            <ul className="px-5 pb-4 space-y-3 border-t border-purple-100">
-              {suggestions.map((s, i) => {
-                const isApplied = appliedSuggestions.has(i)
-                const isCurrentlyApplying = applyingIndex === i && revisionState === 'loading'
-                const applyDisabled = revisionState !== 'idle' || loading || isApplied || isDemo
+            <div className="border-t border-purple-100">
+              <p className="px-5 pt-3 pb-1 text-xs text-purple-500 italic">
+                Want to make your letter even stronger? Here are a few ways I can help.
+              </p>
+              <ul className="px-5 pb-4 space-y-3">
+                {suggestions.map((s, i) => {
+                  const isApplied = appliedSuggestions.has(i)
+                  const isCurrentlyApplying =
+                    applyingIndex === i && revisionState === 'loading'
+                  const applyDisabled =
+                    revisionState !== 'idle' || regenLoading || isApplied || isDemo
 
-                return (
-                  <li key={i} className="pt-3">
-                    <button
-                      type="button"
-                      onClick={() => !applyDisabled && handleApplySuggestion(s, i)}
-                      disabled={applyDisabled}
-                      className={`w-full flex items-start gap-2 text-sm text-left rounded-xl border px-3 py-2.5 transition-colors ${
-                        isCurrentlyApplying
-                          ? 'bg-purple-50 border-purple-200 text-purple-600 cursor-wait'
-                          : isApplied
-                            ? 'bg-gray-50 border-gray-200 text-gray-400 cursor-default'
-                            : applyDisabled
-                              ? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
-                              : 'bg-white hover:bg-purple-50 border-purple-200 text-purple-800 hover:border-purple-300'
-                      }`}
-                    >
-                      <span className="mt-0.5 shrink-0 text-purple-400 font-bold">{i + 1}.</span>
-                      <div className="flex-1 min-w-0">
-                        <span className="leading-relaxed block">{s}</span>
-                        <span className="mt-1.5 text-xs font-medium inline-flex items-center gap-1.5">
-                          {isCurrentlyApplying ? (
-                            <>
-                              <Loader2 className="w-3 h-3 animate-spin" />
-                              Creating draft…
-                            </>
-                          ) : isApplied ? (
-                            <>
-                              <Check className="w-3 h-3" />
-                              Draft created
-                            </>
-                          ) : isDemo ? (
-                            'Available outside demo mode'
-                          ) : (
-                            'Click to create a new draft'
-                          )}
+                  return (
+                    <li key={i} className="pt-3">
+                      <button
+                        type="button"
+                        onClick={() => !applyDisabled && handleApplySuggestion(s, i)}
+                        disabled={applyDisabled}
+                        className={`w-full flex items-start gap-2 text-sm text-left rounded-xl border px-3 py-2.5 transition-colors ${
+                          isCurrentlyApplying
+                            ? 'bg-purple-50 border-purple-200 text-purple-600 cursor-wait'
+                            : isApplied
+                              ? 'bg-gray-50 border-gray-200 text-gray-400 cursor-default'
+                              : applyDisabled
+                                ? 'bg-gray-50 border-gray-100 text-gray-300 cursor-not-allowed'
+                                : 'bg-white hover:bg-purple-50 border-purple-200 text-purple-800 hover:border-purple-300'
+                        }`}
+                      >
+                        <span className="mt-0.5 shrink-0 text-purple-400 font-bold">
+                          {i + 1}.
                         </span>
-                      </div>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
+                        <div className="flex-1 min-w-0">
+                          <span className="leading-relaxed block">{s}</span>
+                          <span className="mt-1.5 text-xs font-medium inline-flex items-center gap-1.5">
+                            {isCurrentlyApplying ? (
+                              <>
+                                <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                                Creating draft…
+                              </>
+                            ) : isApplied ? (
+                              <>
+                                <Check className="w-3 h-3" aria-hidden="true" />
+                                Draft created
+                              </>
+                            ) : isDemo ? (
+                              'Available outside demo mode'
+                            ) : (
+                              'Try this improvement'
+                            )}
+                          </span>
+                        </div>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
           )}
         </div>
       )}
 
-      {/* Demo mode — nudge toward real workflow */}
+      {/* Demo nudge toward real workflow */}
       {isDemo && suggestions.length > 0 && (
         <p className="text-xs text-center text-purple-400 mb-5 leading-relaxed">
-          <Sparkles className="inline w-3 h-3 mr-0.5 -mt-px" />
+          <Sparkles className="inline w-3 h-3 mr-0.5 -mt-px" aria-hidden="true" />
           Want to apply AI suggestions to your own cover letter?{' '}
           <button
             type="button"
@@ -436,15 +510,15 @@ export default function StepCoverLetter({
               onClick={() => { handleAcceptRevision(); onBack() }}
               className="flex items-center gap-1.5 bg-purple-500 hover:bg-purple-600 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
             >
-              <Check className="w-3.5 h-3.5" />
-              Save & Leave
+              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+              Save &amp; Leave
             </button>
             <button
               type="button"
               onClick={() => { handleUndoRevision(); onBack() }}
               className="bg-white hover:bg-amber-50 text-amber-700 text-sm font-medium px-4 py-2 rounded-lg border border-amber-200 transition-colors"
             >
-              Discard & Leave
+              Discard &amp; Leave
             </button>
             <button
               type="button"
@@ -457,7 +531,18 @@ export default function StepCoverLetter({
         </div>
       )}
 
-      {loading ? (
+      {/* Refine Letter panel */}
+      {refineOpen && (
+        <RefinePanel
+          isDemo={isDemo}
+          isLoading={revisionInFlight}
+          onRefine={handleRefine}
+          onCancel={() => setRefineOpen(false)}
+          onGetStarted={onGetStarted}
+        />
+      )}
+
+      {regenLoading ? (
         <LoadingSpinner message="Regenerating your cover letter…" />
       ) : (
         <>
@@ -471,21 +556,35 @@ export default function StepCoverLetter({
             </button>
             <button
               type="button"
-              onClick={handleRegenerate}
+              onClick={() => {
+                setRefineOpen((o) => !o)
+                setError(null)
+              }}
               disabled={revisionState !== 'idle'}
+              aria-expanded={refineOpen}
+              aria-controls="refine-panel"
+              title={
+                revisionState === 'preview'
+                  ? 'Accept or discard the current revision before refining'
+                  : undefined
+              }
               className="flex items-center gap-2 bg-white hover:bg-purple-50 disabled:bg-gray-50 disabled:border-gray-100 disabled:text-gray-300 disabled:cursor-not-allowed text-purple-600 font-medium py-3 px-5 rounded-xl border border-purple-200 transition-colors text-sm"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Regenerate
+              <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
+              Refine Letter
             </button>
             <button
               type="button"
               onClick={handleDownloadPDF}
               disabled={revisionState !== 'idle'}
-              title={revisionState === 'preview' ? 'Accept or discard the revision before downloading' : undefined}
+              title={
+                revisionState === 'preview'
+                  ? 'Accept or discard the revision before downloading'
+                  : undefined
+              }
               className="flex items-center gap-2 bg-white hover:bg-purple-50 disabled:bg-gray-50 disabled:border-gray-100 disabled:text-gray-300 disabled:cursor-not-allowed text-purple-600 font-medium py-3 px-5 rounded-xl border border-purple-200 transition-colors text-sm"
             >
-              <FileDown className="w-3.5 h-3.5" />
+              <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
               Download PDF
             </button>
             <button
@@ -495,12 +594,12 @@ export default function StepCoverLetter({
             >
               {copied ? (
                 <>
-                  <CheckCheck className="w-4 h-4" />
+                  <CheckCheck className="w-4 h-4" aria-hidden="true" />
                   Copied!
                 </>
               ) : (
                 <>
-                  <Copy className="w-4 h-4" />
+                  <Copy className="w-4 h-4" aria-hidden="true" />
                   Copy to Clipboard
                 </>
               )}
@@ -522,7 +621,9 @@ export default function StepCoverLetter({
 
           {/* Next steps */}
           <div className="mt-6 bg-purple-50 border border-purple-100 rounded-2xl px-5 py-4">
-            <h3 className="text-sm font-semibold text-purple-700 mb-1">Ready for your next step?</h3>
+            <h3 className="text-sm font-semibold text-purple-700 mb-1">
+              Ready for your next step?
+            </h3>
             <p className="text-xs text-gray-500 leading-relaxed mb-3">
               Download your letter, copy it into your application, or create another cover letter
               for a different opportunity.
@@ -532,7 +633,7 @@ export default function StepCoverLetter({
               onClick={handleStartNewLetter}
               className="inline-flex items-center gap-1.5 text-sm text-purple-600 hover:text-purple-800 font-medium transition-colors"
             >
-              <FilePlus className="w-4 h-4" />
+              <FilePlus className="w-4 h-4" aria-hidden="true" />
               Start another cover letter
             </button>
           </div>
