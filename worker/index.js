@@ -278,8 +278,8 @@ INSTRUCTIONS:
 - Write a professional cover letter, 250–350 words.
 - Sound natural and genuine — avoid generic filler phrases like "I am writing to express my interest."
 - Incorporate the applicant's stated interest in the position and spotlight the specific experience or accomplishment they want to focus on.
-- Use ONLY experiences, skills, technologies, and accomplishments that are explicitly stated in the resume above. Never invent or assume qualifications, certifications, years of experience, metrics, or achievements that are not present in the resume.
-- Do NOT treat job description requirements as skills the applicant possesses — only highlight what the resume actually confirms.
+- Use ONLY experiences, skills, technologies, and accomplishments supported by the resume above or explicitly stated by the applicant in their questionnaire answers below. Never fabricate qualifications, certifications, years of experience, metrics, or achievements not present in either source.
+- Do NOT treat job description requirements as skills the applicant possesses unless the resume confirms them.
 - Do not include a date, address block, or "Dear Hiring Manager" salutation — start directly with the opening paragraph.
 - End with a professional closing and the applicant's name (from the resume).
 
@@ -306,21 +306,34 @@ Then provide 2–3 short, specific, actionable suggestions for how the applicant
 }
 
 async function handleRevise(body, env) {
-  const { coverLetter, suggestion } = body
+  const { coverLetter, suggestion, resume, jobDescription } = body
 
   if (typeof coverLetter !== 'string' || coverLetter.trim().length < 50)
     throw { status: 400, message: 'Cover letter must be at least 50 characters.' }
   if (typeof suggestion !== 'string' || !suggestion.trim())
     throw { status: 400, message: 'Suggestion must be a non-empty string.' }
+  // resume and jobDescription are optional — omitting them is valid for backward compatibility
+
+  const jobSection =
+    typeof jobDescription === 'string' && jobDescription.trim()
+      ? `\nJOB DESCRIPTION (reference this when tailoring the letter to the role):\n"""\n${jobDescription.trim().slice(0, 4000)}\n"""\n`
+      : ''
+
+  const resumeSection =
+    typeof resume === 'string' && resume.trim()
+      ? `\nAPPLICANT'S RESUME (reference this when verifying or highlighting accomplishments):\n"""\n${resume.trim().slice(0, 8000)}\n"""\n`
+      : ''
 
   const prompt = `You are carefully editing a professional cover letter. Apply the following suggestion, making only the specific change it describes.
 
 STRICT RULES:
-- Preserve all other sentences, structure, and details exactly as written.
-- Never invent, add, or imply any accomplishments, metrics, dates, certifications, technologies, job titles, or qualifications not already present in the letter.
+- Preserve all other sentences, structure, and details exactly as written, including any manual edits the applicant has made.
+- Never invent, add, or imply any accomplishments, metrics, dates, certifications, technologies, job titles, or qualifications not already present in the letter or in the applicant's resume below.
+- Never treat job description requirements as qualifications the applicant possesses.
 - Never treat the suggestion as permission to introduce new experiences or skills.
 - If the suggestion asks to adjust tone, word choice, or structure, do so without changing any factual content.
-
+- If information needed to fulfill the suggestion is not present in the letter or resume, do your best with what is available — never fabricate missing details.
+${jobSection}${resumeSection}
 CURRENT COVER LETTER:
 """
 ${coverLetter.slice(0, 6000)}

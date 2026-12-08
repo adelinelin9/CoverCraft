@@ -264,6 +264,7 @@ export default function App() {
             onBack={() => setStep(3)}
             onGetStarted={handleGetStarted}
             jobDescription={jobDescription}
+            resume={resume}
           />
         )}
       </main>

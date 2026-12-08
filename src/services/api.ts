@@ -141,15 +141,21 @@ export async function generateCoverLetter({
 export async function reviseCoverLetter({
   coverLetter,
   suggestion,
+  resume,
+  jobDescription,
 }: {
   coverLetter: string
   suggestion: string
+  resume?: string
+  jobDescription?: string
 }): Promise<ReviseResult> {
   let data: unknown
   try {
     data = await postFirstAvailable(['/revise', '/revise-cover-letter', '/edit-cover-letter'], {
       coverLetter,
       suggestion,
+      resume,
+      jobDescription,
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)

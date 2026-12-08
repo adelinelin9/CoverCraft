@@ -36,6 +36,8 @@ interface Props {
   onGetStarted: () => void
   /** Used to generate a meaningful PDF filename */
   jobDescription: string
+  /** Passed to /revise so the AI can verify accomplishments and tailor to the role */
+  resume: string
 }
 
 export default function StepCoverLetter({
@@ -54,6 +56,7 @@ export default function StepCoverLetter({
   onRevisionProgressChange,
   onGetStarted,
   jobDescription,
+  resume,
 }: Props) {
   const [copied, setCopied] = useState(false)
   const [pdfDownloaded, setPdfDownloaded] = useState(false)
@@ -131,7 +134,7 @@ export default function StepCoverLetter({
     setPendingRefinementLabel('')
 
     try {
-      const { revisedLetter } = await reviseCoverLetter({ coverLetter, suggestion })
+      const { revisedLetter } = await reviseCoverLetter({ coverLetter, suggestion, resume, jobDescription })
 
       if (revisedLetter.trim() === coverLetter.trim()) {
         setInfoMessage(
@@ -167,7 +170,7 @@ export default function StepCoverLetter({
     setApplyingIndex(null)
 
     try {
-      const { revisedLetter } = await reviseCoverLetter({ coverLetter, suggestion })
+      const { revisedLetter } = await reviseCoverLetter({ coverLetter, suggestion, resume, jobDescription })
 
       if (revisedLetter.trim() === coverLetter.trim()) {
         setInfoMessage(
