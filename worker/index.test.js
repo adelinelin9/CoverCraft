@@ -307,3 +307,94 @@ test('omits accomplishmentImpact from the generate prompt when blank', async (t)
   )
   assert.equal(response.status, 200)
 })
+
+// ─── /revise context regression tests ────────────────────────────────────────
+
+const REVISE_BODY_WITH_CONTEXT = {
+  ...REVISE_BODY,
+  resume: ANALYZE_BODY.resume,
+  jobDescription: ANALYZE_BODY.jobDescription,
+}
+
+test('revise includes job description in prompt when provided', async (t) => {
+  stubFetch(t, async (_url, init) => {
+    const upstreamBody = JSON.parse(init.body)
+    assert.match(
+      upstreamBody.input,
+      /JOB DESCRIPTION/,
+      'prompt must contain the JOB DESCRIPTION section',
+    )
+    assert.match(
+      upstreamBody.input,
+      /Build accessible React applications/,
+      'prompt must include job description text',
+    )
+    return openAIResponse('Revised letter with better role alignment.')
+  })
+
+  const response = await worker.fetch(request('/revise', REVISE_BODY_WITH_CONTEXT), ENV)
+  assert.equal(response.status, 200)
+})
+
+test('revise includes resume in prompt when provided', async (t) => {
+  stubFetch(t, async (_url, init) => {
+    const upstreamBody = JSON.parse(init.body)
+    assert.match(
+      upstreamBody.input,
+      /APPLICANT'S RESUME/,
+      'prompt must contain the APPLICANT\'S RESUME section',
+    )
+    assert.match(
+      upstreamBody.input,
+      /Jane Smith/,
+      'prompt must include resume text',
+    )
+    return openAIResponse('Revised letter with accomplishments verified against resume.')
+  })
+
+  const response = await worker.fetch(request('/revise', REVISE_BODY_WITH_CONTEXT), ENV)
+  assert.equal(response.status, 200)
+})
+
+test('revise works without resume or jobDescription (backward compatibility)', async (t) => {
+  stubFetch(t, async (_url, init) => {
+    const upstreamBody = JSON.parse(init.body)
+    assert.doesNotMatch(upstreamBody.input, /JOB DESCRIPTION/, 'no job section when omitted')
+    assert.doesNotMatch(upstreamBody.input, /APPLICANT'S RESUME/, 'no resume section when omitted')
+    assert.match(upstreamBody.input, /CURRENT COVER LETTER/, 'letter section always present')
+    return openAIResponse('Revised letter without extra context.')
+  })
+
+  const response = await worker.fetch(request('/revise', REVISE_BODY), ENV)
+  assert.equal(response.status, 200)
+})
+
+test('revise includes job description but not resume when only jobDescription is provided', async (t) => {
+  stubFetch(t, async (_url, init) => {
+    const upstreamBody = JSON.parse(init.body)
+    assert.match(upstreamBody.input, /JOB DESCRIPTION/)
+    assert.doesNotMatch(upstreamBody.input, /APPLICANT'S RESUME/)
+    return openAIResponse('Revised letter tailored to the role.')
+  })
+
+  const response = await worker.fetch(
+    request('/revise', { ...REVISE_BODY, jobDescription: ANALYZE_BODY.jobDescription }),
+    ENV,
+  )
+  assert.equal(response.status, 200)
+})
+
+test('generate prompt allows facts from questionnaire answers, not just resume', async (t) => {
+  stubFetch(t, async (_url, init) => {
+    const upstreamBody = JSON.parse(init.body)
+    assert.match(
+      upstreamBody.input,
+      /questionnaire answers/i,
+      'generate prompt must reference questionnaire as a valid source of facts',
+    )
+    return openAIResponse('Cover letter.\n\n---SUGGESTIONS---\n1. Add more detail.')
+  })
+
+  const response = await worker.fetch(request('/generate', GENERATE_BODY), ENV)
+  assert.equal(response.status, 200)
+})
