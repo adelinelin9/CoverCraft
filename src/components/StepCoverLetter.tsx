@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
-import { Copy, CheckCheck, Sparkles, RotateCcw, Lightbulb, ChevronDown, ChevronUp, RefreshCw, Pencil, Loader2, Check, X, Info } from 'lucide-react'
+import { Copy, CheckCheck, Sparkles, RotateCcw, Lightbulb, ChevronDown, ChevronUp, RefreshCw, Pencil, Loader2, Check, X, Info, FileDown, FilePlus } from 'lucide-react'
 import LoadingSpinner from './LoadingSpinner'
 import ErrorBanner from './ErrorBanner'
 import { reviseCoverLetter } from '../services/api'
+import { downloadCoverLetterPDF } from '../utils/downloadPdf'
 
 type RevisionState = 'idle' | 'loading' | 'preview'
 
@@ -28,6 +29,8 @@ interface Props {
   onRevisionProgressChange: (inProgress: boolean) => void
   /** Resets all state and starts the real Get Started workflow from Step 1 */
   onGetStarted: () => void
+  /** Used to generate a meaningful PDF filename */
+  jobDescription: string
 }
 
 export default function StepCoverLetter({
@@ -45,13 +48,16 @@ export default function StepCoverLetter({
   onBack,
   onRevisionProgressChange,
   onGetStarted,
+  jobDescription,
 }: Props) {
   const [copied, setCopied] = useState(false)
+  const [pdfDownloaded, setPdfDownloaded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [infoMessage, setInfoMessage] = useState<string | null>(null)
   const [confirmRegen, setConfirmRegen] = useState(false)
   const [suggestionsOpen, setSuggestionsOpen] = useState(true)
+  const [showNewLetterConfirm, setShowNewLetterConfirm] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   // Derived: true when the current letter differs from the last AI-generated version
@@ -84,10 +90,26 @@ export default function StepCoverLetter({
     try {
       await navigator.clipboard.writeText(coverLetter)
       setCopied(true)
-      setTimeout(() => setCopied(false), 4000)
+      setPdfDownloaded(false)
+      setTimeout(() => setCopied(false), 5000)
     } catch {
       setError('Could not access your clipboard. Select the letter and copy it manually.')
     }
+  }
+
+  async function handleDownloadPDF() {
+    try {
+      await downloadCoverLetterPDF(coverLetter, jobDescription)
+      setPdfDownloaded(true)
+      setCopied(false)
+      setTimeout(() => setPdfDownloaded(false), 5000)
+    } catch {
+      setError('Could not generate the PDF. Try copying the letter instead.')
+    }
+  }
+
+  function handleStartNewLetter() {
+    setShowNewLetterConfirm(true)
   }
 
   async function handleApplySuggestion(suggestion: string, index: number) {
@@ -101,7 +123,9 @@ export default function StepCoverLetter({
       const { revisedLetter } = await reviseCoverLetter({ coverLetter, suggestion })
 
       if (revisedLetter.trim() === coverLetter.trim()) {
-        setInfoMessage('No changes were made. This suggestion may require additional information. Try another suggestion or edit your letter manually.')
+        setInfoMessage(
+          "This suggestion didn't result in a change to your current draft. You can try another suggestion or make an edit yourself.",
+        )
         setRevisionState('idle')
         setApplyingIndex(null)
         return
@@ -456,6 +480,16 @@ export default function StepCoverLetter({
             </button>
             <button
               type="button"
+              onClick={handleDownloadPDF}
+              disabled={revisionState !== 'idle'}
+              title={revisionState === 'preview' ? 'Accept or discard the revision before downloading' : undefined}
+              className="flex items-center gap-2 bg-white hover:bg-purple-50 disabled:bg-gray-50 disabled:border-gray-100 disabled:text-gray-300 disabled:cursor-not-allowed text-purple-600 font-medium py-3 px-5 rounded-xl border border-purple-200 transition-colors text-sm"
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              Download PDF
+            </button>
+            <button
+              type="button"
               onClick={handleCopy}
               className="flex-1 flex items-center justify-center gap-2 bg-purple-500 hover:bg-purple-600 text-white font-semibold py-3 px-6 rounded-xl transition-all duration-200 shadow-md hover:shadow-lg hover:-translate-y-0.5"
             >
@@ -473,11 +507,61 @@ export default function StepCoverLetter({
             </button>
           </div>
 
-          {/* Copy confirmation message */}
+          {/* Export confirmation messages */}
           {copied && (
             <p className="text-center text-sm text-green-600 font-medium mt-3">
-              Your cover letter is ready to use. Good luck! 🎉
+              Your cover letter has been copied! You can now paste it into your preferred document
+              editor or job application.
             </p>
+          )}
+          {pdfDownloaded && (
+            <p className="text-center text-sm text-green-600 font-medium mt-3">
+              Your PDF has been downloaded! Open it from your downloads folder.
+            </p>
+          )}
+
+          {/* Next steps */}
+          <div className="mt-6 bg-purple-50 border border-purple-100 rounded-2xl px-5 py-4">
+            <h3 className="text-sm font-semibold text-purple-700 mb-1">Ready for your next step?</h3>
+            <p className="text-xs text-gray-500 leading-relaxed mb-3">
+              Download your letter, copy it into your application, or create another cover letter
+              for a different opportunity.
+            </p>
+            <button
+              type="button"
+              onClick={handleStartNewLetter}
+              className="inline-flex items-center gap-1.5 text-sm text-purple-600 hover:text-purple-800 font-medium transition-colors"
+            >
+              <FilePlus className="w-4 h-4" />
+              Start another cover letter
+            </button>
+          </div>
+
+          {/* Confirmation before discarding current work */}
+          {showNewLetterConfirm && (
+            <div className="mt-3 bg-amber-50 border border-amber-200 rounded-xl p-4">
+              <p className="text-sm text-amber-800 mb-3">
+                {revisionState === 'preview'
+                  ? 'You have an unsaved AI revision. Starting over will discard both the revision and your current letter.'
+                  : "Starting a new letter will clear your current work. Make sure you've downloaded or copied it first."}
+              </p>
+              <div className="flex gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => { setShowNewLetterConfirm(false); onGetStarted() }}
+                  className="bg-purple-500 hover:bg-purple-600 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+                >
+                  Yes, start over
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNewLetterConfirm(false)}
+                  className="bg-white hover:bg-gray-50 text-gray-600 text-sm font-medium px-4 py-2 rounded-lg border border-gray-200 transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
           )}
         </>
       )}

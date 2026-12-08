@@ -16,12 +16,6 @@ export default function HomePage({ onGetStarted, onDemo }: Props) {
           </div>
           <span className="font-semibold text-gray-800 text-lg">CoverCraft</span>
         </div>
-        <button
-          onClick={onDemo}
-          className="text-sm text-purple-600 hover:text-purple-800 font-medium transition-colors"
-        >
-          Try Demo
-        </button>
       </header>
 
       {/* Hero */}

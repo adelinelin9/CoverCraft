@@ -263,6 +263,7 @@ export default function App() {
             onRegenerate={handleRegenerate}
             onBack={() => setStep(3)}
             onGetStarted={handleGetStarted}
+            jobDescription={jobDescription}
           />
         )}
       </main>

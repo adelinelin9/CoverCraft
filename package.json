@@ -8,12 +8,13 @@
     "dev:worker": "cd worker && wrangler dev",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "test": "node --test worker/index.test.js && node --experimental-strip-types --test test/demo.test.js",
+    "test": "node --test worker/index.test.js && node --experimental-strip-types --test test/demo.test.js test/downloadPdf.test.js",
     "preview": "vite preview",
     "deploy:worker": "cd worker && wrangler deploy",
     "secret:worker": "cd worker && wrangler secret put OPENAI_API_KEY"
   },
   "dependencies": {
+    "jspdf": "^4.2.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
