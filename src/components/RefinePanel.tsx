@@ -65,7 +65,8 @@ export default function RefinePanel({
             </h3>
           </div>
           <p className="text-xs text-purple-600 ml-6">
-            I can help you refine your draft. What would you like to focus on?
+            I can help you refine your draft one step at a time. Choose one improvement below to
+            get started.
           </p>
         </div>
         <button
@@ -114,7 +115,7 @@ export default function RefinePanel({
                   </span>
                 </div>
                 {!isSelected && (
-                  <p className="text-xs text-gray-400 mt-1 ml-6">{opt.desc}</p>
+                  <p className="text-xs text-gray-500 mt-1 ml-6">{opt.desc}</p>
                 )}
               </button>
 
@@ -190,7 +191,7 @@ export default function RefinePanel({
       )}
 
       {/* Actions */}
-      <div className="flex gap-2 flex-wrap">
+      <div className="flex gap-2 flex-wrap items-center">
         <button
           type="button"
           onClick={handleSubmit}
@@ -208,6 +209,9 @@ export default function RefinePanel({
         >
           Cancel
         </button>
+        <p className="text-xs text-gray-400 ml-1">
+          You can refine your letter again after reviewing your changes.
+        </p>
       </div>
     </div>
   )
